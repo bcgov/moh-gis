@@ -12,11 +12,11 @@ import java.time.LocalDate;
 import java.time.Month;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
-import javax.annotation.PostConstruct;
-import javax.ejb.EJB;
-import javax.faces.model.SelectItem;
-import javax.faces.view.ViewScoped;
-import javax.inject.Named;
+import jakarta.annotation.PostConstruct;
+import jakarta.ejb.EJB;
+import jakarta.faces.model.SelectItem;
+import jakarta.faces.view.ViewScoped;
+import jakarta.inject.Named;
 
 
 /**
@@ -55,7 +55,8 @@ public class Search implements Serializable {
             new SelectItem(1, "Current"),
             new SelectItem(3, "Last 3 Months"),
             new SelectItem(6, "Last 6 Months"),
-            new SelectItem(12, "Last 12 Months")
+            new SelectItem(12, "Last 12 Months"),
+            new SelectItem(36, "Last 36 Months")
         };
         
         recipientSearchParams = new GisRecipients();

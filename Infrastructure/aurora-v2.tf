@@ -19,7 +19,7 @@ variable "gis_master_username" {
 variable "gis_database_name" {
   description = "The name of the database"
   type        = string
-  default     = "gis"
+  default     = "gis_db"
 }
 
 resource "aws_db_subnet_group" "gis_subnet_group" {
@@ -41,7 +41,7 @@ module "aurora_postgresql_v2" {
   name              = "${var.gis_cluster_name}-${var.target_env}"
   engine            = "aurora-postgresql"
   engine_mode       = "provisioned"
-  engine_version    = "14.9"
+  engine_version    = "14"
   storage_encrypted = true
   database_name     = var.gis_database_name
 
@@ -58,8 +58,17 @@ module "aurora_postgresql_v2" {
   create_monitoring_role = false
   create_random_password = false
 
-  apply_immediately   = true
-  skip_final_snapshot = true
+  apply_immediately = true
+
+  # Pinned to major version only; AWS applies minor upgrades in the maintenance window (UTC).
+  auto_minor_version_upgrade   = true
+  allow_major_version_upgrade  = false
+  preferred_maintenance_window = "sun:11:00-sun:11:30"
+
+  # Daily automated snapshot (UTC). 07:30 UTC = 00:30 America/Vancouver,
+  # 1.5 hours before the 02:00 BC data load (gis_schedule). Must not overlap the maintenance window.
+  backup_retention_period = var.aurora_backup_retention_days
+  preferred_backup_window = "07:30-08:00"
 
   db_parameter_group_name         = aws_db_parameter_group.gis_postgresql13.id
   db_cluster_parameter_group_name = aws_rds_cluster_parameter_group.gis_postgresql13.id
@@ -118,59 +127,13 @@ resource "aws_secretsmanager_secret" "gis_mastercreds_secret" {
 
 resource "aws_secretsmanager_secret_version" "gis_mastercreds_secret_version" {
   secret_id     = aws_secretsmanager_secret.gis_mastercreds_secret.id
-  secret_string = <<EOF
-   {
-    "username": "${var.gis_master_username}",
-    "password": "${random_password.gis_master_password.result}",
-    "engine": "14.9",
-    "host": "${module.aurora_postgresql_v2.cluster_endpoint}",
-    "port": ${module.aurora_postgresql_v2.cluster_port},
-    "dbClusterIdentifier": "${module.aurora_postgresql_v2.cluster_id}"
-    "dbname": "gis_db"
-   }
-  EOF
-  lifecycle {
-    ignore_changes = [secret_string]
-  }
-}
-
-resource "random_password" "gis_api_password" {
-  length           = 16
-  special          = true
-  override_special = "!#$%&*()-_=+[]{}<>:?"
-}
-
-variable "gis_api_username" {
-  description = "The username for the DB api user"
-  type        = string
-  default     = "fam_proxy_api"
-  sensitive   = true
-}
-
-resource "random_pet" "api_creds_secret_name" {
-  prefix = "gis-api-creds"
-  length = 2
-}
-
-resource "aws_secretsmanager_secret" "gis_apicreds_secret" {
-  name = random_pet.api_creds_secret_name.id
-  tags = {
-    managed-by = "terraform"
-  }
-}
-
-resource "aws_secretsmanager_secret_version" "gis_apicreds_secret_version" {
-  secret_id     = aws_secretsmanager_secret.gis_apicreds_secret.id
-  secret_string = <<EOF
-   {
-    "username": "${var.gis_api_username}",
-    "password": "${random_password.gis_api_password.result}",
-    "engine": "14.9",
-    "host": "${module.aurora_postgresql_v2.cluster_endpoint}",
-    "port": ${module.aurora_postgresql_v2.cluster_port},
-    "dbClusterIdentifier": "${module.aurora_postgresql_v2.cluster_id}"
-   }
-  EOF
+  secret_string = jsonencode({
+    username            = var.gis_master_username
+    password            = random_password.gis_master_password.result
+    host                = module.aurora_postgresql_v2.cluster_endpoint
+    port                = module.aurora_postgresql_v2.cluster_port
+    dbClusterIdentifier = module.aurora_postgresql_v2.cluster_id
+  })
   lifecycle {
     ignore_changes = [secret_string]
   }

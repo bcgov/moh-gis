@@ -5,6 +5,9 @@
 id_rsa_DEV
 known_hosts
 
+# Local environment variables and credentials
+.env
+
 # Local .terraform directories
 **/.terraform/*
 
@@ -13,3 +16,5 @@ known_hosts
 *.tfstate.*
 .terraform.lock.hcl
 **/.terragrunt-cache/*
+
+.claude
