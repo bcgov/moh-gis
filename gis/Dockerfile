@@ -29,15 +29,24 @@ RUN chmod 600 /opt/payara/.ssh/id_rsa /opt/payara/.ssh/known_hosts
 # skips this step if it is empty (for example in local development builds).
 ARG SSL_TRUST_BASE64
 RUN if [ -n "$SSL_TRUST_BASE64" ]; then \
+      TS=/opt/payara/appserver/glassfish/domains/domain1/config/cacerts.p12; \
+      echo "truststore import: running as $(id -un)"; \
+      ls -l "$TS" || { echo "ERROR: truststore $TS not found"; exit 1; }; \
       echo "$SSL_TRUST_BASE64" | base64 -d > /tmp/extra-ca-bundle.pem \
-      && awk '/BEGIN CERTIFICATE/{n++} n>0{print > ("/tmp/extra-ca-" n ".pem")}' /tmp/extra-ca-bundle.pem \
-      && for f in /tmp/extra-ca-[0-9]*.pem; do \
-           keytool -importcert -noprompt -trustcacerts \
-             -alias "extra-ca-$(basename "$f" .pem | sed 's/extra-ca-//')" -file "$f" \
-             -keystore /opt/payara/appserver/glassfish/domains/domain1/config/cacerts.jks \
-             -storepass changeit || exit 1; \
-         done \
-      && rm -f /tmp/extra-ca-bundle.pem /tmp/extra-ca-*.pem; \
+        || { echo "ERROR: SSL_TRUST_BASE64 is not valid base64"; exit 1; }; \
+      COUNT=$(grep -c 'BEGIN CERTIFICATE' /tmp/extra-ca-bundle.pem); \
+      echo "truststore import: bundle has $COUNT PEM certificate(s)"; \
+      [ "$COUNT" -gt 0 ] || { echo "ERROR: no PEM certificates found in SSL_TRUST_BASE64 (are the .cer files PEM text?)"; exit 1; }; \
+      awk '/BEGIN CERTIFICATE/{n++} n>0{print > ("/tmp/extra-ca-" n ".pem")}' /tmp/extra-ca-bundle.pem; \
+      for f in /tmp/extra-ca-[0-9]*.pem; do \
+        N=$(basename "$f" .pem | sed 's/extra-ca-//'); \
+        echo "truststore import: importing certificate $N"; \
+        keytool -importcert -noprompt -trustcacerts \
+          -alias "extra-ca-$N" -file "$f" \
+          -keystore "$TS" -storetype PKCS12 -storepass changeit \
+          || { echo "ERROR: keytool failed importing certificate $N"; exit 1; }; \
+      done; \
+      rm -f /tmp/extra-ca-bundle.pem /tmp/extra-ca-*.pem; \
     fi
 
 COPY --from=build-stage /home/gis/GIS-ear/target/GIS-ear.ear $DEPLOY_DIR
