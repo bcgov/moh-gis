@@ -76,6 +76,7 @@ jobs:
           build-args: |
             ID_RSA=${{ secrets.ID_RSA_BASE64 }}
             KNOWN_HOSTS=${{ secrets.KNOWN_HOSTS_BASE64 }}
+            SSL_TRUST_BASE64=${{ secrets.SSL_TRUST_BASE64 }}
 
   terraform_apply:
     name: Terraform Apply

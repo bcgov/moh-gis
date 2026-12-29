@@ -24,6 +24,22 @@ RUN echo $ID_RSA | base64 -d > /opt/payara/.ssh/id_rsa
 RUN echo $KNOWN_HOSTS | base64 -d > /opt/payara/.ssh/known_hosts
 RUN chmod 600 /opt/payara/.ssh/id_rsa /opt/payara/.ssh/known_hosts
 
+# Add extra CA certificates (the SwissSign root and intermediates) to Payara's truststore.
+# SSL_TRUST_BASE64 is a base64-encoded PEM bundle of one or more certificates. The build
+# skips this step if it is empty (for example in local development builds).
+ARG SSL_TRUST_BASE64
+RUN if [ -n "$SSL_TRUST_BASE64" ]; then \
+      set -e; \
+      echo "$SSL_TRUST_BASE64" | base64 -d > /tmp/ca-bundle.pem; \
+      awk '/BEGIN CERTIFICATE/{n++} n>0{print > ("/tmp/ca-" n ".pem")}' /tmp/ca-bundle.pem; \
+      for f in /tmp/ca-[0-9]*.pem; do \
+        keytool -importcert -noprompt -trustcacerts -alias "extra-$(basename "$f" .pem)" -file "$f" \
+          -keystore /opt/payara/appserver/glassfish/domains/domain1/config/cacerts.p12 \
+          -storetype PKCS12 -storepass changeit; \
+      done; \
+      rm -f /tmp/ca-bundle.pem /tmp/ca-*.pem; \
+    fi
+
 COPY --from=build-stage /home/gis/GIS-ear/target/GIS-ear.ear $DEPLOY_DIR
 COPY gis/pre-boot-commands.asadmin $PREBOOT_COMMANDS
 COPY gis/postgresql-42.7.14.jar /opt/payara/appserver/glassfish/domains/domain1/lib
